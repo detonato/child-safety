@@ -129,6 +129,16 @@
     <audio id="remoteAudio" autoplay playsinline></audio>
   </div>
 
+  <div id="keyGate" style="display:none; position:fixed; inset:0; background:#022c22; z-index:9999; align-items:center; justify-content:center; padding:16px;">
+    <div style="background:#064e3b; border:2px solid #059669; border-radius:24px; padding:24px; max-width:400px; width:100%; text-align:center;">
+      <div style="font-size:1.1rem; font-weight:800; margin-bottom:8px;">تفعيل هاتف الطفل</div>
+      <div style="font-size:0.85rem; color:#a7f3d0; margin-bottom:16px;">اكتب مفتاح هاتف الطفل مرة واحدة بس. هتلاقيه في زر «رابط هاتف الطفل» جوه لوحة ولي الأمر.</div>
+      <input id="keyInput" type="text" dir="ltr" placeholder="child key" style="width:100%; padding:12px; border-radius:10px; border:1px solid #059669; background:#022c22; color:#f0fdf4; font-size:0.95rem; text-align:center;" />
+      <div id="keyErr" style="display:none; color:#fecaca; background:#7f1d1d; border-radius:10px; padding:8px; margin-top:12px; font-size:0.8rem;">المفتاح غلط. جرب تاني.</div>
+      <button id="keyBtn" style="width:100%; margin-top:14px; padding:12px; border:0; border-radius:10px; background:#10b981; color:#022c22; font-weight:800; font-size:1rem; font-family:inherit;">اتصال</button>
+    </div>
+  </div>
+
   <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
   <script>
     if (typeof io === 'undefined') {
@@ -136,11 +146,52 @@
     }
   </script>
   <script>
-    // تجاوز حظر ngrok في اتصالات Socket.io مع دعم إعادة المحاولة التلقائية
+    // ===== مفتاح هاتف الطفل =====
+    const KEY_STORAGE = 'cs_child_key';
+    const keyGate = document.getElementById('keyGate');
+    const keyInput = document.getElementById('keyInput');
+    const keyBtn = document.getElementById('keyBtn');
+    const keyErr = document.getElementById('keyErr');
+
+    function keyFromUrl() {
+      try { return new URLSearchParams(location.search).get('key') || ''; } catch (e) { return ''; }
+    }
+
+    async function childAuth(key) {
+      const k = key || keyFromUrl() || localStorage.getItem(KEY_STORAGE) || '';
+      if (!k) return false;
+      try {
+        const res = await fetch('/child-auth', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ key: k })
+        });
+        if (!res.ok) return false;
+        localStorage.setItem(KEY_STORAGE, k);
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function showKeyGate() {
+      keyGate.style.display = 'flex';
+      keyBtn.addEventListener('click', async () => {
+        const typed = (keyInput.value || '').trim();
+        if (!typed) return;
+        keyErr.style.display = 'none';
+        const ok = await childAuth(typed);
+        if (ok) {
+          location.reload();
+        } else {
+          localStorage.removeItem(KEY_STORAGE);
+          keyErr.style.display = 'block';
+        }
+      });
+    }
+
+    function startApp() {
     const socket = io({
-      extraHeaders: {
-        "ngrok-skip-browser-warning": "1"
-      },
       transports: ['websocket', 'polling'],
       reconnection: true,
       reconnectionAttempts: Infinity,
@@ -401,6 +452,13 @@
       subTitle.innerText = 'الهاتف متصل بولي الأمر والرد التلقائي مفعل.';
       log('تم إنهاء المكالمة.');
     });
+    }
+
+    (async () => {
+      const ok = await childAuth();
+      if (!ok) { showKeyGate(); return; }
+      startApp();
+    })();
   </script>
 </body>
 </html>
