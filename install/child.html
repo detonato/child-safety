@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>هاتف الطفل - نظام الحماية</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;800&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Cairo', sans-serif;
+    }
+    body {
+      background-color: #022c22;
+      color: #f0fdf4;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      text-align: center;
+    }
+    .container {
+      background: #064e3b;
+      padding: 1.8rem 1.4rem;
+      border-radius: 24px;
+      border: 2px solid #059669;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4);
+      max-width: 420px;
+      width: 100%;
+    }
+    .icon-box {
+      width: 80px;
+      height: 80px;
+      background: #10b981;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto 1rem;
+      box-shadow: 0 0 20px rgba(16, 185, 129, 0.5);
+      transition: all 0.3s;
+    }
+    .icon-box.calling {
+      background: #ef4444;
+      animation: pulse 1s infinite;
+      box-shadow: 0 0 35px rgba(239, 68, 68, 0.8);
+    }
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.08); }
+    }
+    h2 {
+      font-size: 1.4rem;
+      margin-bottom: 0.4rem;
+    }
+    p {
+      color: #a7f3d0;
+      font-size: 0.9rem;
+      margin-bottom: 1rem;
+    }
+    .btn-action {
+      background: #10b981;
+      color: white;
+      border: none;
+      padding: 14px 18px;
+      border-radius: 12px;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      width: 100%;
+      margin-bottom: 0.8rem;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+    }
+    .log-box {
+      background: #022c22;
+      border: 1px solid #047857;
+      border-radius: 10px;
+      padding: 10px;
+      font-size: 0.82rem;
+      color: #6ee7b7;
+      text-align: right;
+      max-height: 120px;
+      overflow-y: auto;
+      margin-top: 10px;
+      line-height: 1.5;
+    }
+    #localVideoPreview {
+      width: 100%;
+      height: 180px;
+      background: #000;
+      border-radius: 12px;
+      margin-top: 10px;
+      object-fit: cover;
+      display: none;
+    }
+    .name-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 0.9rem;
+    }
+    .name-input {
+      flex: 1;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid #059669;
+      background: #022c22;
+      color: #f0fdf4;
+      font-size: 0.95rem;
+      font-weight: 700;
+      outline: none;
+    }
+    .btn-save-name {
+      background: #0284c7;
+      color: white;
+      border: none;
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 0.9rem;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="container">
+    <div id="iconBox" class="icon-box">
+      <svg id="shieldIcon" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5">
+        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+      </svg>
+      <svg id="speakerIcon" style="display:none;" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5">
+        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+        <path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+      </svg>
+    </div>
+
+    <h2 id="mainTitle">وضع حماية الطفل نشط</h2>
+    <p id="subTitle">الهاتف متصل بولي الأمر وجاهز لاستقبال الاتصال الصوتي والكاميرا المباشرة.</p>
+
+    <!-- تحديد اسم الطفل لتمييزه في لوحة التحكم -->
+    <div class="name-row">
+      <input id="childNameInput" type="text" class="name-input" placeholder="اسم الطفل (مثلاً: أحمد)" />
+      <button id="btnSaveName" class="btn-save-name">حفظ الاسم</button>
+    </div>
+
+    <!-- زر تفعيل السماعات والميكروفون لفك حظر المتصفح -->
+    <button id="btnActivate" class="btn-action">
+      🔊 اضغط هنا لمرة واحدة لتفعيل الصوت والميكروفون والكاميرا
+    </button>
+
+    <video id="localVideoPreview" autoplay muted playsinline></video>
+
+    <div class="log-box" id="logBox">
+      <div>> جاري تهيئة الاتصال...</div>
+    </div>
+
+    <audio id="remoteAudio" autoplay playsinline></audio>
+  </div>
+
+  <div id="keyGate" style="display:none; position:fixed; inset:0; background:#022c22; z-index:9999; align-items:center; justify-content:center; padding:16px;">
+    <div style="background:#064e3b; border:2px solid #059669; border-radius:24px; padding:24px; max-width:400px; width:100%; text-align:center;">
+      <div style="font-size:1.1rem; font-weight:800; margin-bottom:8px;">تفعيل هاتف الطفل</div>
+      <div style="font-size:0.85rem; color:#a7f3d0; margin-bottom:16px;">اكتب مفتاح هاتف الطفل مرة واحدة بس. هتلاقيه في زر «رابط هاتف الطفل» جوه لوحة ولي الأمر.</div>
+      <input id="keyInput" type="text" dir="ltr" placeholder="child key" style="width:100%; padding:12px; border-radius:10px; border:1px solid #059669; background:#022c22; color:#f0fdf4; font-size:0.95rem; text-align:center;" />
+      <div id="keyErr" style="display:none; color:#fecaca; background:#7f1d1d; border-radius:10px; padding:8px; margin-top:12px; font-size:0.8rem;">المفتاح غلط. جرب تاني.</div>
+      <button id="keyBtn" style="width:100%; margin-top:14px; padding:12px; border:0; border-radius:10px; background:#10b981; color:#022c22; font-weight:800; font-size:1rem; font-family:inherit;">اتصال</button>
+    </div>
+  </div>
+
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+  <script>
+    if (typeof io === 'undefined') {
+      document.write('<script src="/socket.io/socket.io.js"><\/script>');
+    }
+  </script>
+  <script>
+    // ===== مفتاح هاتف الطفل =====
+    const KEY_STORAGE = 'cs_child_key';
+    const keyGate = document.getElementById('keyGate');
+    const keyInput = document.getElementById('keyInput');
+    const keyBtn = document.getElementById('keyBtn');
+    const keyErr = document.getElementById('keyErr');
+
+    function keyFromUrl() {
+      try { return new URLSearchParams(location.search).get('key') || ''; } catch (e) { return ''; }
+    }
+
+    async function childAuth(key) {
+      const k = key || keyFromUrl() || localStorage.getItem(KEY_STORAGE) || '';
+      if (!k) return false;
+      try {
+        const res = await fetch('/child-auth', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ key: k })
+        });
+        if (!res.ok) return false;
+        localStorage.setItem(KEY_STORAGE, k);
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function showKeyGate() {
+      keyGate.style.display = 'flex';
+      keyBtn.addEventListener('click', async () => {
+        const typed = (keyInput.value || '').trim();
+        if (!typed) return;
+        keyErr.style.display = 'none';
+        const ok = await childAuth(typed);
+        if (ok) {
+          location.reload();
+        } else {
+          localStorage.removeItem(KEY_STORAGE);
+          keyErr.style.display = 'block';
+        }
+      });
+    }
+
+    function startApp() {
+    // تجاوز حظر ngrok في اتصالات Socket.io مع دعم إعادة المحاولة التلقائية
+    const socket = io({
+      extraHeaders: {
+        "ngrok-skip-browser-warning": "1"
+      },
+      transports: ['websocket', 'polling'],
+      reconnection: true,
+      reconnectionAttempts: Infinity,
+      reconnectionDelay: 1000,
+      timeout: 10000
+    });
+
+    const iconBox = document.getElementById('iconBox');
+    const shieldIcon = document.getElementById('shieldIcon');
+    const speakerIcon = document.getElementById('speakerIcon');
+    const mainTitle = document.getElementById('mainTitle');
+    const subTitle = document.getElementById('subTitle');
+    const btnActivate = document.getElementById('btnActivate');
+    const childNameInput = document.getElementById('childNameInput');
+    const btnSaveName = document.getElementById('btnSaveName');
+    const logBox = document.getElementById('logBox');
+    const localVideoPreview = document.getElementById('localVideoPreview');
+    const remoteAudio = document.getElementById('remoteAudio');
+
+    // معرف فريد ثابت لهذا الهاتف + اسم الطفل المحفوظ محلياً
+    const urlParams = new URLSearchParams(window.location.search);
+    let childId = urlParams.get('id') || localStorage.getItem('child_safety_id');
+    if (!childId) {
+      childId = 'child_' + Math.random().toString(36).slice(2, 10);
+      localStorage.setItem('child_safety_id', childId);
+    }
+    let childName = urlParams.get('name') || localStorage.getItem('child_safety_name') || 'طفل 1';
+    localStorage.setItem('child_safety_name', childName);
+    childNameInput.value = childName;
+
+    function registerThisChild() {
+      const cleanName = (childNameInput.value || '').trim() || 'طفل 1';
+      childName = cleanName;
+      childNameInput.value = cleanName;
+      localStorage.setItem('child_safety_name', cleanName);
+      if (socket.connected) {
+        socket.emit('register-child', { id: childId, name: childName });
+      }
+    }
+
+    btnSaveName.addEventListener('click', () => {
+      registerThisChild();
+      log(`تم حفظ وتحديث الاسم: ${childName}`);
+    });
+
+    function log(msg) {
+      const line = document.createElement('div');
+      line.innerText = `> ${msg}`;
+      logBox.appendChild(line);
+      logBox.scrollTop = logBox.scrollHeight;
+    }
+
+    let audioContext = null;
+    let localStream = null;
+    let peerConnection = null;
+    let candidateQueue = [];
+    let isRemoteDescriptionSet = false;
+    let currentFacingMode = 'environment'; // الكاميرا الخلفية افتراضياً لرؤية المحيط
+
+    const rtcConfig = {
+      iceServers: [
+        { urls: 'stun:stun.l.google.com:19302' },
+        { urls: 'stun:stun1.l.google.com:19302' },
+        { urls: 'stun:stun.relay.metered.ca:80' },
+        {
+          urls: 'turn:standard.relay.metered.ca:80',
+          username: 'openrelayproject',
+          credential: 'openrelayproject'
+        },
+        {
+          urls: 'turn:standard.relay.metered.ca:443',
+          username: 'openrelayproject',
+          credential: 'openrelayproject'
+        },
+        {
+          urls: 'turn:standard.relay.metered.ca:443?transport=tcp',
+          username: 'openrelayproject',
+          credential: 'openrelayproject'
+        }
+      ]
+    };
+
+    function playBeep(freq = 880, duration = 0.3) {
+      try {
+        if (!audioContext) audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioContext.state === 'suspended') audioContext.resume();
+        const osc = audioContext.createOscillator();
+        const gain = audioContext.createGain();
+        osc.connect(gain);
+        gain.connect(audioContext.destination);
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.8, audioContext.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + duration);
+        osc.start();
+        osc.stop(audioContext.currentTime + duration);
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    function playAlarm() {
+      playBeep(900, 0.2);
+      setTimeout(() => playBeep(1200, 0.3), 220);
+      setTimeout(() => playBeep(900, 0.2), 550);
+      setTimeout(() => playBeep(1200, 0.4), 770);
+    }
+
+    btnActivate.addEventListener('click', async () => {
+      try {
+        if (!audioContext) audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioContext.state === 'suspended') await audioContext.resume();
+        playAlarm();
+
+        localStream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+          video: false
+        });
+
+        btnActivate.style.background = '#047857';
+        btnActivate.innerText = '✓ النظام جاهز للاتصال والصوت والكاميرا';
+        log('تم تجهيز الصلاحيات بنجاح!');
+      } catch (e) {
+        log('يرجى الضغط على سماح (Allow) للأذونات');
+      }
+    });
+
+    let lastLocationSentAt = 0;
+    let geoWatchId = null;
+
+    function sendBatteryAndLocation() {
+      if (navigator.getBattery) {
+        navigator.getBattery().then(b => {
+          socket.emit('update-child-status', { battery: Math.round(b.level * 100) });
+          if (!b._listenerAttached) {
+            b._listenerAttached = true;
+            b.addEventListener('levelchange', () => {
+              if (socket.connected) {
+                socket.emit('update-child-status', { battery: Math.round(b.level * 100) });
+              }
+            });
+          }
+        });
+      }
+      if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(p => {
+          lastLocationSentAt = Date.now();
+          socket.emit('update-child-status', { location: { lat: p.coords.latitude, lng: p.coords.longitude } });
+        });
+        if (geoWatchId === null) {
+          geoWatchId = navigator.geolocation.watchPosition(p => {
+            const now = Date.now();
+            if (socket.connected && now - lastLocationSentAt >= 10000) {
+              lastLocationSentAt = now;
+              socket.emit('update-child-status', { location: { lat: p.coords.latitude, lng: p.coords.longitude } });
+            }
+          }, null, { enableHighAccuracy: true, maximumAge: 10000 });
+        }
+      }
+    }
+
+    socket.on('connect', () => {
+      log(`✓ تم الاتصال بالسيرفر (${childName})`);
+      registerThisChild();
+      sendBatteryAndLocation();
+    });
+
+    socket.on('connect_error', (err) => {
+      log('خطأ في الاتصال: ' + (err.message || 'فشل الاتصال'));
+    });
+
+    socket.on('disconnect', (reason) => {
+      log('انقطع الاتصال بالسيرفر (' + reason + ')، جاري إعادة المحاولة...');
+    });
+
+    socket.on('play-ringtone', () => {
+      log('الأب طلب تشغيل جرس التنبيه!');
+      playAlarm();
+    });
+
+    // ============================================
+    // الرد التلقائي الفوري (صوت أو صوت + كاميرا)
+    // ============================================
+    socket.on('incoming-call', async (data) => {
+      const withVideo = !!data.withVideo;
+      log(`وصل اتصال من الأب [${withVideo ? 'صوت وفيديو' : 'صوت فقط'}]! جاري فتح الخط تلقائياً...`);
+      playBeep(700, 0.2);
+
+      iconBox.className = 'icon-box calling';
+      shieldIcon.style.display = 'none';
+      speakerIcon.style.display = 'block';
+      mainTitle.innerText = 'الأب يتحدث معك الآن!';
+      subTitle.innerText = withVideo ? 'تم فتح الكاميرا المباشرة ومكبر الصوت للأب.' : 'الخط مفتوح على مكبر الصوت.';
+
+      try {
+        // إذا كان هناك بث سابق نوقفه
+        if (localStream) {
+          localStream.getTracks().forEach(t => t.stop());
+        }
+
+        // طلب الصوت + الكاميرا إذا طلب الأب فيديو
+        const constraints = {
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+          video: withVideo ? { facingMode: currentFacingMode, width: { ideal: 640 }, height: { ideal: 480 } } : false
+        };
+
+        localStream = await navigator.mediaDevices.getUserMedia(constraints);
+
+        if (withVideo) {
+          localVideoPreview.style.display = 'block';
+          localVideoPreview.srcObject = localStream;
+        } else {
+          localVideoPreview.style.display = 'none';
+        }
+
+        if (peerConnection) peerConnection.close();
+        candidateQueue = [];
+        isRemoteDescriptionSet = false;
+
+        peerConnection = new RTCPeerConnection(rtcConfig);
+
+        localStream.getTracks().forEach(t => peerConnection.addTrack(t, localStream));
+
+        peerConnection.ontrack = (event) => {
+          log('تم استلام تيار صوت الأب!');
+          remoteAudio.srcObject = event.streams[0];
+          remoteAudio.play().catch(e => console.warn(e));
+        };
+
+        peerConnection.onicecandidate = (event) => {
+          if (event.candidate) {
+            socket.emit('ice-candidate', { candidate: event.candidate });
+          }
+        };
+
+        peerConnection.oniceconnectionstatechange = () => {
+          log(`حالة الاتصال: ${peerConnection.iceConnectionState}`);
+        };
+
+        await peerConnection.setRemoteDescription(new RTCSessionDescription(data.offer));
+        isRemoteDescriptionSet = true;
+
+        while (candidateQueue.length > 0) {
+          const c = candidateQueue.shift();
+          await peerConnection.addIceCandidate(new RTCIceCandidate(c));
+        }
+
+        const answer = await peerConnection.createAnswer();
+        await peerConnection.setLocalDescription(answer);
+
+        socket.emit('accept-call', { answer: answer });
+        log('تم فتح الخط والرد تلقائياً بنجاح!');
+
+      } catch (err) {
+        log(`خطأ: ${err.message}`);
+      }
+    });
+
+    // تبديل الكاميرا (أمامية / خلفية) بناءً على طلب الأب
+    socket.on('switch-camera', async () => {
+      currentFacingMode = (currentFacingMode === 'environment') ? 'user' : 'environment';
+      log(`جاري تبديل الكاميرا إلى: ${currentFacingMode === 'user' ? 'الأمامية' : 'الخلفية'}`);
+
+      if (localStream && peerConnection) {
+        try {
+          const newVideoStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: currentFacingMode, width: { ideal: 640 }, height: { ideal: 480 } }
+          });
+          const newTrack = newVideoStream.getVideoTracks()[0];
+          const sender = peerConnection.getSenders().find(s => s.track && s.track.kind === 'video');
+
+          if (sender) {
+            await sender.replaceTrack(newTrack);
+            const oldTrack = localStream.getVideoTracks()[0];
+            if (oldTrack) oldTrack.stop();
+            localStream.removeTrack(oldTrack);
+            localStream.addTrack(newTrack);
+            localVideoPreview.srcObject = localStream;
+            log('تم تبديل الكاميرا بنجاح!');
+          }
+        } catch (e) {
+          log(`تعذر تبديل الكاميرا: ${e.message}`);
+        }
+      }
+    });
+
+    socket.on('ice-candidate', async (data) => {
+      if (data.candidate) {
+        if (peerConnection && isRemoteDescriptionSet) {
+          try {
+            await peerConnection.addIceCandidate(new RTCIceCandidate(data.candidate));
+          } catch(e) {}
+        } else {
+          candidateQueue.push(data.candidate);
+        }
+      }
+    });
+
+    socket.on('call-ended', () => {
+      if (peerConnection) {
+        peerConnection.close();
+        peerConnection = null;
+      }
+      if (localStream) {
+        localStream.getTracks().forEach(t => t.stop());
+        localStream = null;
+      }
+      localVideoPreview.style.display = 'none';
+      iconBox.className = 'icon-box';
+      shieldIcon.style.display = 'block';
+      speakerIcon.style.display = 'none';
+      mainTitle.innerText = 'وضع حماية الطفل نشط';
+      subTitle.innerText = 'الهاتف متصل بولي الأمر والرد التلقائي مفعل.';
+      log('تم إنهاء المكالمة.');
+    });
+    }
+
+    (async () => {
+      const ok = await childAuth();
+      if (!ok) { showKeyGate(); return; }
+      startApp();
+    })();
+  </script>
+</body>
+</html>
