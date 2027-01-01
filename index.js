@@ -7,10 +7,14 @@ const { Server } = require('socket.io');
 // ===== 1) التحكم في الوصول =====
 // كلمة سر لوحة ولي الأمر ومفتاح هاتف الطفل تيجي من متغيرات البيئة، مش مكتوبة في الكود.
 const DASH_PASSWORD = process.env.DASH_PASSWORD || '';
-const CHILD_KEY = process.env.CHILD_KEY || '';
+// مفتاح هاتف الطفل: لو محدد في البيئة بنستخدمه، وإلا بيتولد تلقائيًا من كلمة السر
+const CHILD_KEY = process.env.CHILD_KEY || crypto
+  .createHmac('sha256', DASH_PASSWORD || 'no-password-set')
+  .update('child-device-key')
+  .digest('hex');
 
-if (!DASH_PASSWORD || !CHILD_KEY) {
-  console.error('FATAL: لازم تحدد DASH_PASSWORD و CHILD_KEY في متغيرات البيئة.');
+if (!DASH_PASSWORD) {
+  console.error('FATAL: لازم تحدد DASH_PASSWORD في متغيرات البيئة.');
   process.exit(1);
 }
 
@@ -201,6 +205,12 @@ app.use((req, res, next) => {
   if (p === '/') return res.redirect('/login');
   if (req.accepts(['html', 'json']) === 'html') return res.redirect('/login');
   return res.status(401).json({ error: 'unauthorized' });
+});
+
+app.get('/api/child-link', (req, res) => {
+  if (roleOf(req) !== 'parent') return res.status(401).json({ error: 'unauthorized' });
+  const proto = req.protocol || 'https';
+  res.json({ url: `${proto}://${req.get('host')}/child.html?key=${CHILD_KEY}` });
 });
 
 app.use(express.static(path.join(__dirname, 'public')));
