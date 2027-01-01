@@ -244,6 +244,9 @@
       <a href="/ChildSafety.apk" download style="background: #0284c7; color: white; text-decoration: none; padding: 6px 12px; border-radius: 9999px; font-size: 0.8rem; font-weight: 700;">
         📥 تحميل APK
       </a>
+      <button id="childLinkBtn" style="background: #0f766e; color: white; border: 0; cursor: pointer; padding: 6px 12px; border-radius: 9999px; font-size: 0.8rem; font-weight: 700; font-family: inherit;">
+        🔗 رابط هاتف الطفل
+      </button>
       <div id="statusBadge" class="badge offline">
         <span class="pulse-dot"></span>
         <span id="statusText">هاتف الطفل: غير متصل</span>
@@ -318,6 +321,18 @@
   <script src="/socket.io/socket.io.js"></script>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script>
+    document.getElementById('childLinkBtn').addEventListener('click', async () => {
+      try {
+        const res = await fetch('/api/child-link');
+        if (!res.ok) throw new Error('unauthorized');
+        const data = await res.json();
+        try { await navigator.clipboard.writeText(data.url); } catch (e) {}
+        alert('رابط هاتف الطفل (اتنسخ للحافظة):\n\n' + data.url);
+      } catch (e) {
+        alert('تعذر جلب رابط هاتف الطفل. أعد تسجيل الدخول وجرب تاني.');
+      }
+    });
+
     const socket = io();
 
     const statusBadge = document.getElementById('statusBadge');
