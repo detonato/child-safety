@@ -181,7 +181,18 @@ app.post('/logout', (req, res) => {
   res.redirect('/login');
 });
 
-// ===== 3) بوابة على كل صفحة ومسار =====
+// ===== 3) مفتاح هاتف الطفل =====
+// التطبيق بيبعت المفتاح هنا مرة واحدة، والسيرفر بيحوله لكوكي جلسة
+app.post('/child-auth', express.json({ limit: '2kb' }), (req, res) => {
+  const key = (req.body && req.body.key) || '';
+  if (!safeEqual(String(key), CHILD_KEY)) {
+    return res.status(401).json({ error: 'unauthorized' });
+  }
+  res.setHeader('Set-Cookie', sessionCookie(CHILD_TOKEN));
+  res.json({ ok: true });
+});
+
+// ===== 4) بوابة على كل صفحة ومسار =====
 const CHILD_PATHS = new Set(['/child.html', '/socket.io']);
 
 app.use((req, res, next) => {
@@ -198,9 +209,12 @@ app.use((req, res, next) => {
   const key = typeof req.query.key === 'string' ? req.query.key : '';
   if (safeEqual(key, CHILD_KEY)) {
     res.setHeader('Set-Cookie', sessionCookie(CHILD_TOKEN));
-    if (p === '/child.html' || p === '/') return next();
+    if (p === '/child.html') return next();
     return res.status(403).type('text').send('غير مصرح');
   }
+
+  // صفحة هاتف الطفل بتتفتح عشان التطبيق يبعت المفتاح، لكن الاتصال نفسه مقفول من غيره
+  if (p === '/child.html') return next();
 
   if (p === '/') return res.redirect('/login');
   if (req.accepts(['html', 'json']) === 'html') return res.redirect('/login');
