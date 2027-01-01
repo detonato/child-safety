@@ -1,0 +1,204 @@
+Build a complete, polished, production-quality Android app in this folder and produce a working debug APK. Work in explicit PHASES (below). After each phase, run gradlew.bat assembleDebug and confirm it succeeds, then CONTINUE to the next phase in the same run without waiting for me - a checkpoint is a build-check only, never a pause. Fix every build error autonomously. Do not ask questions. Do not stop halfway. If a phase fails to build after several attempts, stop and report exactly what failed - do not continue with a broken base.
+
+═══════════════════════════════════════════════════════
+QUALITY BAR
+═══════════════════════════════════════════════════════
+- Real published app feel, not a demo: smooth animations, consistent design, no placeholders, no TODOs, no dead buttons, no lorem ipsum, no "coming soon".
+- Kotlin + Jetpack Compose + Material 3. Clean architecture with separate files (data / domain / ui / widget / workers / receivers).
+- Room for history, DataStore Preferences for settings.
+- Only free libraries. No Firebase, no accounts, no paid APIs, no API keys.
+- App works 100% offline. The ONLY network use allowed is the AdMob banner.
+- JDK 17. Use the project's gradlew.bat.
+
+═══════════════════════════════════════════════════════
+TECHNICAL BASELINE
+═══════════════════════════════════════════════════════
+- minSdk 24, compileSdk 35, targetSdk 35.
+- Kotlin 2.x + Compose Compiler Gradle plugin (id("org.jetbrains.kotlin.plugin.compose") in the module build.gradle.kts). DO NOT use the legacy composeOptions.kotlinCompilerExtensionVersion - it was removed in Kotlin 2.0.
+- Room with Kotlin 2.x REQUIRES KSP, not kapt. Apply com.google.devtools.ksp with a version matching the Kotlin version, and use ksp(...) for the Room compiler. Never use kapt anywhere in this project.
+- Pin everything in gradle/libs.versions.toml. Use mutually compatible STABLE versions: Compose BOM, Room, DataStore, WorkManager, Glance, kotlinx-serialization-json, play-services-ads. Compatibility beats specific numbers - if two versions conflict, pick the combo that builds.
+- Core library desugaring enabled (for java.time on minSdk < 26): coreLibraryDesugaringEnabled = true + desugar_jdk_libs dependency.
+- Manual DI only (a simple AppContainer). No Hilt, no Koin, no AppCompat.
+- targetSdk 35 enforces edge-to-edge on Android 15+. Call enableEdgeToEdge() in MainActivity. Every screen must be a Scaffold with proper windowInsets padding (statusBars + navigationBars + ime). Verify no content is clipped by system bars in light and dark mode.
+- Notifications use androidx.core NotificationCompat.Builder (not AppCompat). Small icons are single-color white-on-transparent vector drawables. Two notification channels created in Application.onCreate().
+
+═══════════════════════════════════════════════════════
+LOCALIZATION & RTL
+═══════════════════════════════════════════════════════
+- Full RTL, Arabic-only UI. No English visible to the user.
+- android:supportsRtl="true", Arabic app label «وِردي».
+- Wrap the whole Compose tree in CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl).
+- All strings in res/values/strings.xml (Arabic). No hardcoded Arabic literals in Composables, except dhikr/adhkar data stored in the data layer.
+- Arabic-Indic digits (٠١٢٣…) via one formatter utility - never string replacement at call sites.
+- Dates: Hijri via java.time.chrono.HijrahDate + Gregorian, both in Arabic.
+
+═══════════════════════════════════════════════════════
+DESIGN SYSTEM
+═══════════════════════════════════════════════════════
+- Palette: deep green (#0F4C3A) + gold (#C9A227) + warm ivory (#FAF6EC). Full Material 3 light and dark color schemes.
+- Islamic geometric pattern drawn with Canvas (no external images). Subtle background accent on Home and empty states, never blocking content.
+- Large readable Arabic system font. Font-size setting = global scale via LocalDensity wrapper.
+- Dark mode: light / dark / follow system, persisted.
+- Subtle scale/pulse animation on EVERY count increment.
+- Animated progress rings (spring-like).
+- Reusable composables in ui/components/: CounterButton, ProgressRing, PatternBackground, SectionCard, PrayerChip, AdhkarItem.
+- Tone: NEVER «واجبات» or «فرائض». Use «وِرد اليوم» and «ورد بعد الصلاة». Never blame/guilt language. If a day is missed: «بإذن الله نعوض غدًا».
+
+═══════════════════════════════════════════════════════
+DEFINITIONS - document once in code (a DailyCompletion domain model)
+═══════════════════════════════════════════════════════
+- "Completed day" = the three ورد اليوم counters reach 100 AND سيد الاستغفار morning + evening are both checked AND الصلاة على النبي target is reached. ورد بعد الصلاة is tracked per prayer separately and does NOT block the daily streak or the garden.
+- Daily wird percentage = weighted progress across those same items (each counter 100 + morning/evening 2 checkboxes + الصلاة على النبي 1 target; weights chosen so each item contributes fairly).
+- "Current streak" = consecutive completed days ending today if today is completed, otherwise ending yesterday. If neither today nor yesterday is completed, current streak = 0.
+- "Best streak" = max over all history.
+- "Lifetime total" = sum of all taps in all categories.
+- «33/33/34 بدون تهليلة» = سبحان الله ×33, الحمد لله ×33, الله أكبر ×34, and NO final تهليلة step (the 34th الله أكبر replaces it).
+- Import merge: counters -> keep MAX(current, imported). Completed-day flags -> true if either is true. Custom adhkar -> add with a new ID if the text already exists.
+
+═══════════════════════════════════════════════════════
+ADHKAR DATA - FROM FILE, VERBATIM
+═══════════════════════════════════════════════════════
+- DO NOT WRITE THE ADHKAR TEXTS YOURSELF. The exact morning and evening texts, counts, and sources are in a file named adhkar.txt in the project root. Format per line: SECTION | id | count | source | text
+  Sections are [MORNING] and [EVENING]; morning and evening wordings differ and both are given in full - never derive one from the other.
+- Copy every text character for character, including diacritics, into the data layer. Do not shorten, paraphrase, re-diacritize, add, or remove items. A wrong text is worse than a build error.
+- If adhkar.txt is missing or unreadable, STOP and report that only. Do not invent replacement texts.
+
+═══════════════════════════════════════════════════════
+MAIN SCREENS - BOTTOM BAR, 4 TABS
+═══════════════════════════════════════════════════════
+Tab labels: الرئيسية / ورد بعد الصلاة / ورد اليوم / سبحة وأذكار
+
+1) الرئيسية
+- Hijri + Gregorian date in Arabic.
+- Next prayer name + live countdown HH:MM:SS, one ticker coroutine that only runs while the screen is resumed. No new coroutine per recomposition.
+- Today's 5 prayer times, next one highlighted.
+- Daily wird progress ring with percentage.
+- Current streak + best streak + lifetime total dhikr.
+- «حديقة الذكر»: Canvas visual, one flower/light per completed day, capped at 30 with a full-garden state + extra-days counter.
+- AdMob banner at the VERY BOTTOM of this screen only.
+
+2) ورد بعد الصلاة
+- Five prayer chips (الفجر، الظهر، العصر، المغرب، العشاء) with checkmarks.
+- Auto-advancing sequence for the selected prayer:
+    1. أستغفر الله ×3
+    2. اللهم أنت السلام ومنك السلام تباركت يا ذا الجلال والإكرام ×1
+    3. سبحان الله ×33
+    4. الحمد لله ×33
+    5. الله أكبر ×33 (×34 in the alternative style)
+    6. لا إله إلا الله وحده لا شريك له، له الملك وله الحمد وهو على كل شيء قدير ×1 (skipped in the alternative style)
+    7. «تقبل الله» completion screen
+- Style setting as one enum: 33/33/33 + تهليلة (default) OR 33/33/34 without تهليلة. Explain the difference in the settings UI in Arabic.
+- Resets on a new local day. Progress saved immediately, survives process death.
+
+3) ورد اليوم
+- سبحان الله وبحمده ×100
+- لا إله إلا الله وحده لا شريك له، له الملك وله الحمد وهو على كل شيء قدير ×100
+- أستغفر الله وأتوب إليه ×100
+- سيد الاستغفار (exact text from adhkar.txt) with morning + evening checkboxes, persisted per day.
+- الصلاة على النبي ﷺ: count 10 / 100 / custom, default 100, persisted.
+
+4) سبحة وأذكار
+- Free counter, target 33 / 100 / 500 / بدون حد.
+- Preset dhikr: سبحان الله / الحمد لله / الله أكبر / لا إله إلا الله / سبحان الله وبحمده / سبحان الله العظيم / لا حول ولا قوة إلا بالله / اللهم صل على محمد
+- Custom dhikr: add, edit, delete, persisted in Room.
+- Morning + evening adhkar lists from adhkar.txt. Each item: text, target count, one-line source. Reset on a new local day.
+
+═══════════════════════════════════════════════════════
+COUNTER BEHAVIOR (one shared composable, everywhere)
+═══════════════════════════════════════════════════════
+- Huge round button, count/target in Arabic digits, tap anywhere counts.
+- Animated spring-like progress ring.
+- Vibration: short per tap, distinct longer patterns at 33, at 100, at target. VibrationEffect on API 26+, legacy fallback below. Setting-gated.
+- Optional soft click generated in code (AudioTrack or ToneGenerator), no audio files. Setting-gated.
+- Undo (-1). Reset only with confirmation dialog «هل أنت متأكد؟».
+- Keep-screen-on toggle, FLAG_KEEP_SCREEN_ON only while counting.
+- UI state updates instantly in memory. Persist to Room debounced (max once per second) AND flush on ON_PAUSE / ON_STOP.
+- Daily counters reset when local date changes; history stays in Room.
+
+═══════════════════════════════════════════════════════
+PRAYER TIMES (offline calculation, no API)
+═══════════════════════════════════════════════════════
+- Implement the astronomy yourself (solar declination, equation of time, Julian day - standard PrayTimes-style algorithm). Cite the formula source in a code comment.
+- Default: Egyptian General Authority of Survey (Fajr 19.5°, Isha 17.5°). Selectable: Egyptian / Makkah (Umm al-Qura) / MWL / ISNA. Asr madhab: Shafi'i / Hanafi.
+- Unit tests: compute Cairo (30.0444°N, 31.2357°E) for 1 Jan 2024 and 15 Jun 2024 with the Egyptian method. The test must PRINT the six times so a human can compare against PrayTimes.org. Do NOT compare against hardcoded values you also invented.
+- Location: preset cities with coordinates (القاهرة، الإسكندرية، الجيزة، المنصورة، أسيوط، الأقصر، أسوان، بورسعيد، السويس، طنطا). Default القاهرة. Optional GPS (ACCESS_FINE_LOCATION, requested only when the user taps «استخدم موقعي» or opens Qibla). Manual latitude/longitude entry.
+- Notifications (all optional, all can be turned off, cancelling work):
+    • At each prayer time.
+    • 10 minutes after: «خلصت صلاتك؟ وردك بعد الصلاة جاهز» with an action opening the app directly to ورد بعد الصلاة for that prayer (intent extras: EXTRA_PRAYER_NAME).
+    • POST_NOTIFICATIONS requested the FIRST time the user enables notifications in Settings - never on app launch, never blocking.
+    • Exact alarms: check canScheduleExactAlarms(); if denied, show an explanation and a button to open Settings, and fall back to inexact alarms so reminders still fire within a few minutes.
+    • Reschedule after reboot (BOOT_COMPLETED receiver).
+    • Two notification channels, vector small icons, no PNGs.
+
+═══════════════════════════════════════════════════════
+QIBLA COMPASS
+═══════════════════════════════════════════════════════
+- ROTATION_VECTOR sensor (fallback accelerometer + magnetometer), low-pass smoothing, animated needle, degrees shown.
+- Declination correction via android.hardware.GeomagneticField.
+- No magnetometer: show degrees numerically with an explanation, never crash, never show a broken needle.
+
+═══════════════════════════════════════════════════════
+EXTRAS
+═══════════════════════════════════════════════════════
+- Statistics: last 7 / 30 days Canvas bar chart, best streak, total per dhikr, totals per category (ورد اليوم / ورد بعد الصلاة / سبحة حرة / أذكار).
+- Glance home-screen widget: next prayer + today's wird percentage, tap opens app. Refresh via WorkManager every 15 min (do NOT promise per-minute countdown - show the countdown as of last update). Handle first-install / no-location / no-data gracefully.
+- Export/import JSON via SAF (ACTION_CREATE_DOCUMENT / ACTION_OPEN_DOCUMENT). Schema version field. Confirm before overwrite. Validate; clear Arabic error on malformed input. Merge or replace - user chooses. Merge rules as defined above.
+- Settings: sequence style, dark mode, font size, vibration, sound, keep screen on, prayer method, madhab, city / GPS / manual, notifications, export/import.
+
+═══════════════════════════════════════════════════════
+ADMOB (home screen only)
+═══════════════════════════════════════════════════════
+- Banner at the very bottom of Home only, never near a counter button.
+- Google TEST ids: App ID ca-app-pub-3940256099942544~3347511713, banner ca-app-pub-3940256099942544/6300978111.
+- Banner id in an object AdIds constant. App ID as a manifestPlaceholder in build.gradle, referenced in AndroidManifest as ${admobAppId}.
+- Offline / not loaded / failed: banner collapses to height 0, no empty gap, no flicker. Drive height from AdListener state.
+
+═══════════════════════════════════════════════════════
+ONBOARDING & PERMISSIONS
+═══════════════════════════════════════════════════════
+- First launch: NO forced onboarding. Default city Cairo. App usable immediately.
+- POST_NOTIFICATIONS: requested only when the user toggles notifications on in Settings.
+- ACCESS_FINE_LOCATION: requested only when the user taps «استخدم موقعي» or opens Qibla.
+- SCHEDULE_EXACT_ALARM: guide to Settings only when the user enables prayer notifications; fall back to inexact silently if denied.
+- Never block the UI on any permission dialog. Every denial shows a clear, gentle Arabic explanation and the app continues working.
+
+═══════════════════════════════════════════════════════
+CONSTRAINTS
+═══════════════════════════════════════════════════════
+- No Firebase, accounts, login, analytics, or crash reporting.
+- No paid APIs or API keys. No external images. No audio files.
+- Never crash on: no location, missing sensors, denied notifications, denied exact alarms, denied storage. Every path shows a clear, gentle Arabic explanation.
+
+═══════════════════════════════════════════════════════
+PHASED EXECUTION - FOLLOW IN ORDER, DO NOT PAUSE BETWEEN PHASES
+═══════════════════════════════════════════════════════
+After each phase: run gradlew.bat assembleDebug, confirm success, then continue immediately to the next phase in the same run. Run gradlew.bat lint in the final phase only (fix every warning you can; suppress only what is genuinely required, with a comment explaining why).
+
+PHASE 1 - Foundation
+  Gradle (libs.versions.toml, Kotlin 2.x + Compose plugin + KSP, desugaring, manifestPlaceholders), Application class, AppContainer (manual DI), Room database + schema, DataStore Preferences, MainActivity with enableEdgeToEdge, bottom bar scaffold with 4 empty tabs, theme (colors, typography, dark mode), LocalLayoutDirection Rtl wrapper, Arabic digits formatter.
+  Checkpoint: build succeeds. Continue.
+
+PHASE 2 - Counters & Wirds
+  Shared CounterButton (ring, pulse, vibration, sound, undo, reset dialog, keep-screen-on), ورد اليوم screen (3×100 counters, سيد الاستغفار checkboxes, الصلاة على النبي count), ورد بعد الصلاة screen (5 chips, auto-advancing sequence, both style variants). Wire to Room with debounced persist + flush on pause. Day-change reset logic.
+  Checkpoint: build succeeds. Continue.
+
+PHASE 3 - Prayer Times & Notifications
+  Astronomical calculator + unit tests (print Cairo outputs for human verification). City presets, GPS, manual lat/lng. Home screen prayer times + live countdown ticker. Notifications: two channels, POST_NOTIFICATIONS flow, exact-alarm check + fallback, BOOT_COMPLETED receiver, deep-link extras to ورد بعد الصلاة.
+  Checkpoint: build succeeds + unit tests run. Continue.
+
+PHASE 4 - Adhkar, Qibla, Statistics, Widget, Export/Import
+  سبحة وأذكار screen (free counter + presets + custom + morning/evening adhkar copied verbatim from adhkar.txt). Qibla compass with sensor fallback. Statistics screen with Canvas bar charts. Glance widget + WorkManager refresh. Export/import JSON with merge/replace rules. Settings screen with all toggles.
+  Checkpoint: build succeeds. Continue.
+
+PHASE 5 - AdMob & Polish
+  AdMob banner (test ids, collapse-on-failure). حديقة الذكر Canvas visual on Home. Pattern background. All animations. Lint pass - fix everything or suppress with a comment. Run unit tests. Run assembleDebug. Verify APK exists.
+
+═══════════════════════════════════════════════════════
+FINAL OUTPUT
+═══════════════════════════════════════════════════════
+Print ONLY:
+1. Full path to the debug APK (expected: app/build/outputs/apk/debug/app-debug.apk).
+2. File size (human-readable).
+3. One-line install instructions, plus anything needed to install on a real phone (e.g. «allow install from unknown sources»).
+
+Do not summarise the code. Do not paste file contents. Just those three facts.
